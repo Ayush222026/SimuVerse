@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thevenin Theorem Simulation</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#132a26;--line:#b9ccc6;--acc:#0b6e5f;--hot:#b3401f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:12px}
+h1{font-size:1.5rem;margin:8px 0}h2{font-size:1.1rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+input{width:100%;padding:8px;font:inherit;border:1px solid var(--line);border-radius:6px}
+button{padding:10px 14px;margin:8px 6px 0 0;font:inherit;background:var(--acc);color:#fff;border:0;border-radius:6px}
+svg{width:100%;height:auto}
+svg text{font-size:13px;fill:var(--ink)}
+.big{font-size:1.2rem;font-weight:700;color:var(--acc)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{border:1px solid var(--line);padding:4px;text-align:center;font-size:.9rem}
+td input{min-width:70px;border:0;text-align:center}
+#err{color:var(--hot);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Thevenin's theorem simulation</h1>
+
+<section>
+<h2>Circuit</h2>
+<svg viewBox="0 0 360 170" role="img" aria-label="Vs, series R1, shunt R2, series R3, load RL between X and Y">
+<path d="M30 70V30H70M130 30H200M260 30H320V60M320 120V150H30V100M165 30V60M165 120V150" fill="none" stroke="#132a26" stroke-width="2"/>
+<circle cx="30" cy="85" r="15" fill="none" stroke="#0b6e5f" stroke-width="2"/>
+<g fill="#fff" stroke="#0b6e5f" stroke-width="2">
+<rect x="70" y="20" width="60" height="20"/><rect x="200" y="20" width="60" height="20"/>
+<rect x="155" y="60" width="20" height="60"/><rect x="310" y="60" width="20" height="60"/>
+</g>
+<circle cx="290" cy="30" r="4"/><circle cx="290" cy="150" r="4"/>
+<text x="50" y="90">Vs</text><text x="90" y="15">R1</text><text x="220" y="15">R3</text>
+<text x="180" y="95">R2</text><text x="335" y="95">RL</text><text x="285" y="18">X</text><text x="285" y="167">Y</text>
+</svg>
+</section>
+
+<section>
+<h2>Values daalo</h2>
+<div class="grid">
+<label>Vs (volt)<input id="vs" type="number" value="12" step="any"></label>
+<label>R1 (Ω)<input id="r1" type="number" value="330" step="any"></label>
+<label>R2 (Ω)<input id="r2" type="number" value="680" step="any"></label>
+<label>R3 (Ω)<input id="r3" type="number" value="510" step="any"></label>
+<label>RL (Ω)<input id="rl" type="number" value="100" step="any"></label>
+</div>
+<div id="err"></div>
+</section>
+
+<section>
+<h2>Result</h2>
+<p>V<sub>TH</sub> = Vs × R2 / (R1 + R2)<br><span class="big" id="vth"></span></p>
+<p>R<sub>TH</sub> = R3 + (R1 × R2) / (R1 + R2)<br><span class="big" id="rth"></span></p>
+<p>I<sub>L</sub> = V<sub>TH</sub> / (R<sub>TH</sub> + RL)<br><span class="big" id="il"></span></p>
+<p>V<sub>L</sub> = I<sub>L</sub> × RL<br><span class="big" id="vl"></span></p>
+<button id="add">Is reading ko table mein likho</button>
+</section>
+
+<section>
+<h2>Observation table</h2>
+<p>Button se reading bharo, ya kisi bhi box mein khud likho.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>S.N.</th><th>RL (Ω)</th><th>V<sub>L</sub> (V)</th><th>Measured I<sub>L</sub> (mA)</th><th>Calculated I<sub>L</sub> (mA)</th><th>Error %</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+</div>
+<button id="more">Nayi row</button><button id="clear">Table saaf karo</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY="thevenin-rows";
+let now=null;
+let rows=[];
+try{rows=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const blank=()=>["","","",""];
+while(rows.length<4)rows.push(blank());
+
+function calc(){
+  const [vs,r1,r2,r3,rl]=["vs","r1","r2","r3","rl"].map(i=>parseFloat($(i).value));
+  const ok=[vs,r1,r2,r3,rl].every(Number.isFinite)&&r1>0&&r2>0&&r3>=0&&rl>0;
+  $("err").textContent=ok?"":"Sab values bharo. R1, R2, RL zero se bade hone chahiye, R3 negative nahi.";
+  if(!ok){now=null;["vth","rth","il","vl"].forEach(i=>$(i).textContent="-");return}
+  const vth=vs*r2/(r1+r2), rth=r3+r1*r2/(r1+r2), il=vth/(rth+rl)*1000, vl=il*rl/1000;
+  now={rl,vl,il};
+  $("vth").textContent=vth.toFixed(2)+" V";
+  $("rth").textContent=rth.toFixed(1)+" Ω";
+  $("il").textContent=il.toFixed(2)+" mA";
+  $("vl").textContent=vl.toFixed(2)+" V";
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rows))}catch(e){}}
+function errText(r){
+  const m=parseFloat(r[2]),c=parseFloat(r[3]);
+  return Number.isFinite(m)&&c?(Math.abs(m-c)/Math.abs(c)*100).toFixed(1):"-";
+}
+function draw(){
+  $("tb").innerHTML="";
+  rows.forEach((r,i)=>{
+    const tr=$("tb").insertRow();
+    tr.insertCell().textContent=i+1;
+    let last;
+    r.forEach((v,j)=>{
+      const inp=document.createElement("input");
+      inp.inputMode="decimal";inp.value=v;
+      inp.oninput=()=>{r[j]=inp.value;last.textContent=errText(r);save()};
+      tr.insertCell().appendChild(inp);
+    });
+    last=tr.insertCell();
+    last.textContent=errText(r);
+  });
+}
+$("add").onclick=()=>{
+  if(!now)return;
+  let r=rows.find(x=>x.every(v=>v===""));
+  if(!r){r=blank();rows.push(r)}
+  r[0]=String(now.rl);r[1]=now.vl.toFixed(2);r[3]=now.il.toFixed(2);
+  save();draw();
+};
+$("more").onclick=()=>{rows.push(blank());save();draw()};
+let armed=false;
+$("clear").onclick=()=>{
+  if(!armed){armed=true;$("clear").textContent="Pakka? Dobara dabao";
+    setTimeout(()=>{armed=false;$("clear").textContent="Table saaf karo"},3000);return}
+  armed=false;$("clear").textContent="Table saaf karo";
+  rows=[blank(),blank(),blank(),blank()];save();draw();
+};
+["vs","r1","r2","r3","rl"].forEach(i=>$(i).oninput=calc);
+calc();draw();
+</script>
+</body>
+</html>
