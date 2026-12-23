@@ -1,175 +1,222 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thevenin Circuit Lab</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thevenin’s Theorem Virtual Laboratory</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
-body{margin:0 auto;max-width:720px;padding:10px;background:#eef3f1;color:#132a26;font:16px/1.5 system-ui,sans-serif}
-h1{font-size:1.4rem;margin:6px 0}
-button{padding:9px 11px;margin:3px;font:inherit;border:1px solid #0b6e5f;border-radius:6px;background:#fff;color:#0b6e5f}
-button.on{background:#0b6e5f;color:#fff}
-svg{width:100%;background:#fff;border:1px solid #b9ccc6;border-radius:8px;touch-action:none;user-select:none}
-svg text{font-size:12px;text-anchor:middle;fill:#132a26}
-.flow{stroke:#e08a00;stroke-width:4;stroke-dasharray:4 10;animation:f .6s linear infinite;pointer-events:none}
-@keyframes f{to{stroke-dashoffset:-14}}
-#msg{font-weight:700;color:#b3401f;min-height:1.5em}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;min-width:520px;width:100%;background:#fff}
-th,td{border:1px solid #b9ccc6;padding:4px;text-align:center;font-size:.9rem}
-td input{width:70px;border:0;text-align:center;font:inherit}
+:root{--navy:#0a2347;--cyan:#00b8d9;--bg:#eef4f9}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 Barlow,sans-serif;background:var(--bg);color:var(--navy)}
+header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5;padding:10px 16px}
+h1,h2,h3{font-family:"Barlow Semi Condensed",sans-serif;margin:.2em 0 .5em}
+header h1{font-size:1.35rem;margin:0}
+nav{display:flex;overflow-x:auto;gap:4px}
+nav button{background:none;color:#cfe8f5;border:0;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap}
+nav button.on{border-color:var(--cyan);color:#fff}
+main{max-width:1100px;margin:auto;padding:16px}
+section{display:none}section.on{display:block;animation:f .3s}
+@keyframes f{from{opacity:0}}
+.card{background:#fff;border-top:3px solid var(--cyan);border-radius:6px;padding:16px;margin-bottom:14px;overflow-x:auto}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+button{font:600 .95rem Barlow,sans-serif;background:var(--navy);color:#fff;border:1px solid var(--navy);border-radius:4px;padding:8px 13px;cursor:pointer;margin:3px}
+button:hover{filter:brightness(1.3)}button.on{background:var(--cyan);color:var(--navy)}
+nav button.on{background:none;color:#fff}
+input,select{font:inherit;padding:6px;border:1px solid #9bb;border-radius:4px;max-width:100%}
+input[type=number]{width:100%}
+.lcd{background:#06182f;color:#4ff0ff;border-radius:6px;padding:10px;text-align:center}
+.lcd b{display:block;font:700 1.8rem "Barlow Semi Condensed",monospace}
+svg{width:100%;min-width:520px;height:auto}
+.flow{stroke-dasharray:6 12;animation:m 1s linear infinite}
+@keyframes m{to{stroke-dashoffset:-18}}
+table{width:100%;border-collapse:collapse}td,th{border:1px solid #cdd;padding:6px;text-align:center}
+.err{color:#c0262d;font-weight:600}.ok{color:#08794a;font-weight:600}
+.adv .help{display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
-<h1>Thevenin circuit lab</h1>
-<div>
-<button data-add="V">+ Battery</button><button data-add="R">+ Resistor</button><button data-add="L">+ Load RL</button><button data-add="A">+ Ammeter</button><button data-add="M">+ Voltmeter</button>
-</div>
-<div>
-<button data-mode="move" class="on">Jodo / khiskao</button><button data-mode="edit">Value badlo</button><button data-mode="rot">Ghumao</button><button data-mode="del">Hatao</button>
-</div>
-<div><button id="power">Supply ON karo</button><button id="demo">Example circuit</button><button id="wipe">Sab saaf</button></div>
-<div id="msg"></div>
-<svg id="s" viewBox="0 0 360 420"></svg>
-<div id="valbox" hidden><label id="vlabel"></label> <input id="val" type="number" step="any"> <button id="ok">Lagao</button></div>
-<p id="res"></p>
-<button id="add">Reading table mein likho</button>
-<div class="scroll"><table>
-<thead><tr><th>S.N.</th><th>RL (Ω)</th><th>VL (V)</th><th>Measured IL (mA)</th><th>Calculated IL (mA)</th></tr></thead>
-<tbody id="tb"></tbody>
-</table></div>
+<header><h1>⚡ Thevenin’s Theorem Virtual Laboratory</h1><nav id="nav"></nav></header>
+<main>
+<section data-t="Home"><div class="card"><h2>Basic Electrical Engineering Lab</h2><p>Build a circuit, take measurements, reduce it to its Thevenin equivalent and prove that both behave the same.</p><button onclick="go(3)">Start experiment</button> <label>Mode <select id="mode" onchange="document.body.className=this.value;update()"><option value="">Beginner</option><option value="adv">Advanced</option></select></label></div><div class="card" id="dash"></div></section>
+
+<section data-t="Theory"><div class="card"><h2>Theory</h2><p id="theory">Thevenin’s theorem states that any linear, bilateral two-terminal network of sources and resistances can be replaced by a single voltage source Vth in series with a resistance Rth. Vth is the open-circuit voltage at the terminals. Rth is the resistance seen at the terminals with independent voltage sources short-circuited and current sources opened.</p><h3>Formulas for this circuit</h3><p>Vth = V × R2 / (R1 + R2)<br>Rth = R3 + (R1 × R2) / (R1 + R2)<br>IL = Vth / (Rth + RL)<br>VL = IL × RL<br>PL = IL² × RL<br>Maximum power transfers when RL = Rth.</p><p class="help">R1 and R2 divide the source voltage. No current flows through R3 when the load is removed, so it drops no voltage.</p></div></section>
+
+<section data-t="Aim & Objectives"><div class="card"><h2>Aim</h2><p id="aim">To verify Thevenin’s theorem for a resistive DC network.</p><h3>Objectives</h3><ul><li>Measure the open-circuit voltage Vth.</li><li>Determine the equivalent resistance Rth.</li><li>Compare load current, voltage and power in the original and equivalent circuits.</li><li>Study how the load resistance affects power transfer.</li></ul><h3>Apparatus</h3><p>DC supply, resistors R1–R3, variable load RL, voltmeter, ammeter, multimeter, connecting wires.</p></div></section>
+
+<section data-t="Circuit Simulation">
+<div class="card"><div id="stages"></div><p id="info" class="help"></p><div id="circuit"></div></div>
+<div class="card"><div class="grid" id="inputs"></div><p id="err" class="err" role="alert"></p><button id="pw" onclick="S.on=!S.on;update()"></button><button id="ld" onclick="S.load=!S.load;update()"></button><button onclick="run()">Run experiment</button><button onclick="rand()">Random values</button><button onclick="reset()">Reset</button></div>
+<div class="grid card"><div class="lcd">Voltmeter (terminals a–b)<b id="vm"></b></div><div class="lcd">Ammeter (load)<b id="am"></b></div><div class="lcd">Ohmmeter (a–b)<b id="om"></b></div><div class="lcd">Multimeter <select id="mm" onchange="update()"><option value="v">DC volts (a–b)</option><option value="a">DC current (load)</option><option value="o">Resistance (a–b)</option><option value="s">DC volts (supply)</option></select><b id="mmv"></b></div></div>
+<div class="grid"><div class="card"><canvas id="c0"></canvas></div><div class="card"><canvas id="c1"></canvas></div><div class="card"><canvas id="c2"></canvas></div></div>
+</section>
+
+<section data-t="Circuit Builder" id="builder"><div class="card"><div><button data-a="new">New circuit</button><button data-a="save">Save</button><button data-a="load">Load</button><button data-a="undo">Undo</button><button data-a="redo">Redo</button><button data-a="clear">Clear workspace</button><button data-a="run">Run simulation</button><button data-a="stop">Stop simulation</button><button data-a="th">Apply Thevenin’s Theorem</button><button data-a="svg">Download diagram</button></div><input type="file" id="file" accept=".json" hidden></div><div class="card"><h3>Components</h3><p>Drag onto the workspace, or tap to place. Connect dots to make wires.</p><div id="box"></div></div><div class="card"><svg id="ws" viewBox="0 0 900 560" style="min-width:640px;background:#fbfdff;user-select:none"></svg></div><div class="card" id="props"></div><div id="thev"></div><div class="card" id="bout" aria-live="polite"></div></section>
+
+<section data-t="Procedure"><div class="card"><h2>Procedure</h2><ol><li>Open Circuit Simulation and set V, R1, R2, R3 and RL.</li><li>Stage 1: switch the supply on and note the load current and voltage.</li><li>Stage 2: remove RL and read Vth on the voltmeter.</li><li>Stage 3: the source is replaced by a short. Read Rth on the ohmmeter.</li><li>Stage 4: connect RL to the equivalent circuit and read IL and VL.</li><li>Record the reading in the observation table.</li><li>Repeat for at least five values of RL, then verify and download the report.</li></ol></div></section>
+
+<section data-t="Observation Table"><div class="card"><h2>Observation table</h2><button onclick="record()">Record current reading</button><button onclick="obs=[];table()">Clear table</button><p id="msg" class="err"></p><div id="obs"></div></div></section>
+
+<section data-t="Calculations"><div class="card"><h2>Calculations</h2><div id="calc" class="help"></div><div class="card"><h3>Check your own answers</h3><div class="grid"><label>Vth (V)<input type="number" id="a0"></label><label>Rth (Ω)<input type="number" id="a1"></label><label>IL (mA)<input type="number" id="a2"></label></div><button onclick="check()">Check answers</button><p id="fb"></p></div></div></section>
+
+<section data-t="Verification"><div class="card"><h2>Original vs Thevenin equivalent</h2><div id="ver"></div></div></section>
+
+<section data-t="Quiz"><div class="card"><h2>Quiz</h2><div id="quiz"></div><button onclick="grade()">Submit quiz</button><button onclick="quiz()">Retake quiz</button><p id="score"></p></div></section>
+
+<section data-t="Experiment Report"><div class="card"><h2>Experiment report</h2><div class="grid"><label>Student name<br><input id="name"></label><label>Roll number<br><input id="roll"></label></div><button onclick="pdf()">Download PDF report</button><p id="pm" class="err"></p></div></section>
+</main>
 <script>
 const $=id=>document.getElementById(id);
-let parts=[],wires=[],mode="move",on=false,pick=null,drag=null,editing=null,n=1,reading=null;
-const NAME={V:"Battery",R:"R",L:"RL",A:"Ammeter",M:"Voltmeter"};
+const D={V:12,R1:100,R2:220,R3:47,RL:150};
+let S={...D,on:true,load:true,stage:1},obs=[],charts=[];
 
-function add(t,x=180,y=200,rot=0,val){
-  if(t==="L"&&parts.some(p=>p.t==="L"))return $("msg").textContent="RL ek hi lagega.";
-  parts.push({id:n++,t,x,y,rot,val:val??{V:12,R:330,L:100}[t]});
+/* ---------- circuit analysis ---------- */
+const par=(a,b)=>a*b/(a+b);
+function solve(RL=S.RL){
+  const {V,R1,R2,R3}=S;
+  const Vth=V*R2/(R1+R2), Rth=R3+par(R1,R2);
+  // original network, solved independently by series-parallel reduction
+  const Rp=par(R2,R3+RL), Vn=V*Rp/(R1+Rp), Io=Vn/(R3+RL);
+  const It=Vth/(Rth+RL);
+  return {Vth,Rth,Io,Vo:Io*RL,Po:Io*Io*RL,It,Vt:It*RL,Pt:It*It*RL};
 }
-const pos=(p,k)=>{const d=k?35:-35;return p.rot?[p.x,p.y+d]:[p.x+d,p.y]};
-
-/* Node analysis: har terminal ek node, taar = 0.001 ohm */
-function solve(skip,zeroV,inject){
-  const node=(p,k)=>parts.indexOf(p)*2+k, N=parts.length*2;
-  const bats=parts.filter(p=>p.t==="V"), S=N+bats.length;
-  const M=Array.from({length:S},()=>Array(S+1).fill(0));
-  const res=(a,b,r)=>{const g=1/r;M[a][a]+=g;M[b][b]+=g;M[a][b]-=g;M[b][a]-=g};
-  for(let i=0;i<N;i++)M[i][i]+=1e-9;
-  wires.forEach(w=>res(node(w.a,w.i),node(w.b,w.j),.001));
-  parts.forEach(p=>{
-    if(p.t==="V"||p===skip)return;
-    res(node(p,0),node(p,1),p.t==="A"?.001:p.t==="M"?1e7:p.val);
-  });
-  bats.forEach((p,i)=>{
-    const r=N+i,a=node(p,0),b=node(p,1);
-    M[a][r]+=1;M[b][r]-=1;M[r][a]=1;M[r][b]=-1;M[r][r]=-.001;M[r][S]=zeroV?0:p.val;
-  });
-  if(inject){M[node(inject,0)][S]+=1;M[node(inject,1)][S]-=1}
-  for(let c=0;c<S;c++){
-    let best=c;for(let r=c+1;r<S;r++)if(Math.abs(M[r][c])>Math.abs(M[best][c]))best=r;
-    [M[c],M[best]]=[M[best],M[c]];
-    if(!M[c][c])continue;
-    for(let r=0;r<S;r++){if(r===c)continue;const f=M[r][c]/M[c][c];if(f)for(let k=c;k<=S;k++)M[r][k]-=f*M[c][k]}
-  }
-  const x=M.map((row,i)=>row[i]?row[S]/row[i]:0);
-  return {v:(p,k)=>x[node(p,k)],ib:x.slice(N)};
+const f=(x,u)=>(+x.toFixed(3))+' '+u;
+function live(){
+  const r=solve(), on=S.on, loaded=S.load&&S.stage!=2&&S.stage!=3;
+  const src=on&&S.stage!=3;
+  return {...r,loaded,
+    v:src?(loaded?r.Vo:r.Vth):0,
+    i:src&&loaded?r.Io:0,
+    ohm:on&&S.stage!=3?null:(loaded?par(r.Rth,S.RL):r.Rth)};
 }
 
-function draw(){
-  let html="",sol=null,short=false;
-  reading=null;$("res").innerHTML="";
-  if(on){
-    sol=solve();
-    short=sol.ib.some(i=>Math.abs(i)>2);
-    $("msg").textContent=short?"Short circuit ya bahut zyada current! Taar check karo.":"";
-  }
-  wires.forEach((w,i)=>{
-    const [x1,y1]=pos(w.a,w.i),[x2,y2]=pos(w.b,w.j),l=`x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
-    html+=`<line ${l} stroke="#132a26" stroke-width="3"/><line ${l} stroke="transparent" stroke-width="18" data-w="${i}"/>`;
-    if(sol){const c=(sol.v(w.a,w.i)-sol.v(w.b,w.j))/.001;
-      if(Math.abs(c)>1e-5)html+=`<line class="flow" ${l} style="animation-direction:${c>0?"normal":"reverse"}"/>`}
-  });
-  parts.forEach(p=>{
-    let label=NAME[p.t]+(p.val!=null?" "+p.val+(p.t==="V"?"V":"Ω"):"");
-    if(sol&&p.t==="A")label=((sol.v(p,0)-sol.v(p,1))/.001*1000).toFixed(2)+" mA";
-    if(sol&&p.t==="M")label=(sol.v(p,0)-sol.v(p,1)).toFixed(2)+" V";
-    const w=p.rot?24:44,h=p.rot?44:24,[a,b]=[pos(p,0),pos(p,1)];
-    html+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#132a26"/>
-<rect data-p="${p.id}" x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="4" fill="${p.t==="L"?"#ffe7c2":"#dcefe9"}" stroke="#0b6e5f"/>
-<text x="${p.x}" y="${p.rot?p.y+4:p.y-17}" style="pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3">${label}</text>`;
-    [a,b].forEach((q,k)=>{
-      const sel=pick&&pick.p===p&&pick.k===k;
-      html+=`<circle data-p="${p.id}" data-k="${k}" cx="${q[0]}" cy="${q[1]}" r="9" fill="${sel?"#e08a00":p.t==="V"&&k===0?"#c0392b":"#132a26"}"/>`;
-    });
-  });
-  $("s").innerHTML=html;
-  const L=parts.find(p=>p.t==="L");
-  if(sol&&L&&!short){
-    const open=solve(L),vth=open.v(L,0)-open.v(L,1);
-    const t=solve(L,true,L),rth=t.v(L,0)-t.v(L,1);
-    if(rth>1e6){$("res").textContent="RL baaki circuit se poora juda nahi hai.";return}
-    const vl=sol.v(L,0)-sol.v(L,1),il=vl/L.val*1000;
-    reading=[L.val,Math.abs(vl).toFixed(2),Math.abs(il).toFixed(2)];
-    $("res").innerHTML=`<b>VTH</b> = ${Math.abs(vth).toFixed(2)} V<br><b>RTH</b> = ${rth.toFixed(1)} Ω<br><b>IL</b> = VTH / (RTH + RL) = ${(Math.abs(vth)/(rth+L.val)*1000).toFixed(2)} mA<br><b>VL</b> = ${reading[1]} V`;
-  }
+/* ---------- SVG diagram ---------- */
+const L=(d,c='#0a2347')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="2.5"/>`;
+const T=(x,y,t,c='#0a2347')=>`<text x="${x}" y="${y}" fill="${c}" font-size="14" font-family="sans-serif" text-anchor="middle">${t}</text>`;
+const RH=(x,n,v)=>L(`M${x} 60l8-10 12 20 12-20 12 20 12-20 12 20 8-10`)+T(x+38,32,`${n} = ${v} Ω`);
+const RV=(x,n,v)=>L(`M${x} 60V107l-10 6 20 10-20 10 20 10-20 10 20 10-10 6V230`)+T(x-48,145,n)+T(x-48,163,v+' Ω');
+function draw(stage=S.stage){
+  const x=live(), th=stage==4, V=th?+x.Vth.toFixed(3):S.V, loaded=S.load&&(stage==1||th);
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Circuit diagram, stage ${stage}">`;
+  if(stage==3) s+=L('M70 60V230','#d9480f')+T(108,145,'short','#d9480f');
+  else s+=L('M70 60V123M70 167V230')+`<circle cx="70" cy="145" r="22" fill="#fff" stroke="#0a2347" stroke-width="2.5"/>`+T(70,142,'+')+T(70,160,'−')+T(122,150,(th?'Vth ':'')+V+' V');
+  if(th) s+=L('M70 60H220M296 60H480')+RH(220,'Rth',+x.Rth.toFixed(2));
+  else s+=L('M70 60H150M226 60H360M436 60H480')+RH(150,'R1',S.R1)+RV(290,'R2',S.R2)+RH(360,'R3',S.R3);
+  s+=L('M70 230H480M180 230V245M162 245h36M169 252h22M176 259h8');
+  if(loaded) s+=L('M480 60H560M480 230H560')+RV(560,'RL',S.RL);
+  s+=`<circle cx="480" cy="60" r="5" fill="#00b8d9"/><circle cx="480" cy="230" r="5" fill="#00b8d9"/>`+T(480,45,'a')+T(480,255,'b');
+  if(stage==2) s+=T(560,145,'Voc =','#d9480f')+T(560,165,f(x.v,'V'),'#d9480f');
+  if(stage==3) s+=T(560,145,'← Rth =','#d9480f')+T(560,165,f(x.Rth,'Ω'),'#d9480f');
+  if(S.on&&loaded) s+=`<path class="flow" d="${th?'M70 60H560V230H70Z':'M70 60H290H560V230H70Z'}" fill="none" stroke="#00b8d9" stroke-width="4"/>`;
+  return s+'</svg>';
 }
 
-function point(e){const q=new DOMPoint(e.clientX,e.clientY).matrixTransform($("s").getScreenCTM().inverse());return[q.x,q.y]}
-$("s").onpointerdown=e=>{
-  const d=e.target.dataset;
-  if(d.w!=null){if(mode==="del"){wires.splice(d.w,1);draw()}return}
-  const p=parts.find(q=>q.id==d.p);
-  if(!p)return;
-  if(mode==="del"){parts=parts.filter(q=>q!==p);wires=wires.filter(w=>w.a!==p&&w.b!==p);pick=null}
-  else if(mode==="rot")p.rot^=1;
-  else if(mode==="edit"){
-    if(p.val==null)return;
-    editing=p;$("valbox").hidden=false;$("vlabel").textContent=NAME[p.t]+(p.t==="V"?" (V)":" (Ω)");$("val").value=p.val;
-  }else if(d.k!=null){
-    const k=+d.k;
-    if(!pick)pick={p,k};
-    else{if(pick.p!==p||pick.k!==k)wires.push({a:pick.p,i:pick.k,b:p,j:k});pick=null}
-  }else drag=p;
-  draw();
-};
-$("s").onpointermove=e=>{
-  if(!drag)return;
-  const [x,y]=point(e);
-  drag.x=Math.max(40,Math.min(320,x));drag.y=Math.max(40,Math.min(380,y));draw();
-};
-window.onpointerup=window.onpointercancel=()=>drag=null;
-$("ok").onclick=()=>{const v=parseFloat($("val").value);if(v>0){editing.val=v;$("valbox").hidden=true;draw()}};
-document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{add(b.dataset.add,100+n*37%160,80+n*53%260);draw()});
-document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
-  mode=b.dataset.mode;pick=null;$("valbox").hidden=true;
-  document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("on",x===b));draw();
-});
-$("power").onclick=()=>{on=!on;$("power").textContent=on?"Supply OFF karo":"Supply ON karo";$("power").classList.toggle("on",on);$("msg").textContent="";draw()};
-function clear(){parts=[];wires=[];pick=null;n=1;$("msg").textContent="";$("valbox").hidden=true}
-$("wipe").onclick=()=>{clear();draw()};
-$("demo").onclick=()=>{
-  clear();
-  add("V",50,210,1);add("R",110,90,0,330);add("R",175,210,1,680);add("R",240,90,0,510);add("L",310,210,1);
-  const [v,r1,r2,r3,l]=parts;
-  [[v,0,r1,0],[r1,1,r2,0],[r1,1,r3,0],[r3,1,l,0],[l,1,r2,1],[r2,1,v,1]].forEach(([a,i,b,j])=>wires.push({a,i,b,j}));
-  draw();
-};
-const rows=[0,1,2,3].map(()=>["","","",""]);
-function table(){
-  $("tb").innerHTML="";
-  rows.forEach((r,i)=>{
-    const tr=$("tb").insertRow();tr.insertCell().textContent=i+1;
-    r.forEach((v,j)=>{const x=document.createElement("input");x.value=v;x.inputMode="decimal";x.oninput=()=>r[j]=x.value;tr.insertCell().appendChild(x)});
+/* ---------- UI updates ---------- */
+const info=['Original circuit with the load across terminals a–b.','Load removed. No current flows in R3, so Voc equals the voltage across R2.','Source replaced by a short. Looking into a–b: R3 in series with R1 ∥ R2.','Thevenin equivalent: Vth in series with Rth, feeding the same load.'];
+function update(){
+  const x=live();
+  $('circuit').innerHTML=draw();
+  $('info').textContent=info[S.stage-1];
+  [...$('stages').children].forEach((b,i)=>b.classList.toggle('on',i+1==S.stage));
+  $('pw').textContent='Supply: '+(S.on?'ON':'OFF');
+  $('ld').textContent=S.load?'Remove load':'Add load';
+  const V=f(x.v,'V'),A=f(x.i*1000,'mA'),O=x.ohm==null?'Power off first':f(x.ohm,'Ω');
+  $('vm').textContent=V;$('am').textContent=A;$('om').textContent=O;
+  $('mmv').textContent={v:V,a:A,o:O,s:f(S.on&&S.stage!=3?(S.stage==4?x.Vth:S.V):0,'V')}[$('mm').value];
+  const {V:E,R1,R2,R3,RL}=S;
+  $('calc').innerHTML=`<p><b>Vth</b> = ${E} × ${R2} / (${R1} + ${R2}) = ${f(x.Vth,'V')}</p><p><b>Rth</b> = ${R3} + (${R1} × ${R2}) / (${R1} + ${R2}) = ${f(x.Rth,'Ω')}</p><p><b>IL</b> = ${f(x.Vth,'V')} / (${f(x.Rth,'Ω')} + ${RL} Ω) = ${f(x.It*1000,'mA')}</p><p><b>VL</b> = IL × RL = ${f(x.Vt,'V')}</p><p><b>PL</b> = IL² × RL = ${f(x.Pt*1000,'mW')}</p>`;
+  $('ver').innerHTML=`<table class="help"><tr><th>Quantity</th><th>Original</th><th>Thevenin</th><th>Error</th></tr>${rows(x).map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table><p class="ok">With RL = ${RL} Ω connected, both circuits give the same load values, so the theorem is verified.</p>`;
+  $('dash').innerHTML=`<h3>Live results</h3>Vth ${f(x.Vth,'V')}, Rth ${f(x.Rth,'Ω')}, observations recorded: ${obs.length}`;
+  $('dash').className='card help';
+  graphs(x);
+}
+function rows(x){return [['IL (mA)',x.Io*1000,x.It*1000],['VL (V)',x.Vo,x.Vt],['PL (mW)',x.Po*1000,x.Pt*1000]].map(([n,a,b])=>[n,a.toFixed(3),b.toFixed(3),(a?Math.abs(a-b)/a*100:0).toFixed(3)+' %'])}
+function graphs(r){
+  if(!window.Chart)return;
+  const R=Array.from({length:51},(_,i)=>r.Rth*i/10);
+  [['Load current (mA)','It',1000],['Load voltage (V)','Vt',1],['Load power (mW)','Pt',1000]].forEach(([n,k,m],j)=>{
+    const data=R.map(a=>({x:a,y:solve(a)[k]*m}));
+    if(!charts[j])charts[j]=new Chart($('c'+j),{type:'scatter',data:{datasets:[{label:n+' vs RL (Ω)',data,showLine:true,borderColor:'#00b8d9',pointRadius:0},{label:'Selected RL',data:[],backgroundColor:'#0a2347',pointRadius:6}]},options:{animation:false}});
+    charts[j].data.datasets[0].data=data;
+    charts[j].data.datasets[1].data=[{x:S.RL,y:r[k]*m}];
+    charts[j].update();
   });
 }
-$("add").onclick=()=>{
-  if(!reading)return $("msg").textContent="Pehle poora circuit jodo aur supply ON karo.";
-  let r=rows.find(x=>x.every(v=>v===""));
-  if(!r){r=["","","",""];rows.push(r)}
-  r[0]=reading[0];r[1]=reading[1];r[3]=reading[2];table();
-};
-$("demo").onclick();table();
-</script>
-</body>
-</html>
+
+/* ---------- controls ---------- */
+const lim={V:['Source V (V)',0,1000],R1:['R1 (Ω)',1,1e6],R2:['R2 (Ω)',1,1e6],R3:['R3 (Ω)',1,1e6],RL:['Load RL (Ω)',1,1e6]};
+function inputs(){
+  $('inputs').innerHTML=Object.entries(lim).map(([k,[n,a,b]])=>`<label>${n}<input type="number" min="${a}" max="${b}" value="${S[k]}" oninput="setv('${k}',this.value)"></label>`).join('');
+  $('err').textContent='';
+}
+function setv(k,v){
+  const [n,a,b]=lim[k];
+  if(v===''||!(+v>=a&&+v<=b)){$('err').textContent=`${n} must be between ${a} and ${b}. Last valid value: ${S[k]}.`;return}
+  S[k]=+v;$('err').textContent='';update();
+}
+function stage(n){S.stage=n;update()}
+let timer;
+function run(){clearInterval(timer);S.on=S.load=true;let n=1;stage(1);timer=setInterval(()=>{stage(++n);if(n>3)clearInterval(timer)},2000)}
+function reset(){clearInterval(timer);S={...D,on:true,load:true,stage:1};obs=[];inputs();table();update()}
+function rand(){const r=(a,b)=>a+Math.floor(Math.random()*(b-a+1));Object.assign(S,{V:r(5,30),R1:r(5,100)*10,R2:r(5,100)*10,R3:r(2,50)*10,RL:r(5,100)*10});inputs();update()}
+
+/* ---------- observations, checking ---------- */
+function record(){
+  if(!S.on||!S.load){$('msg').textContent='Switch the supply on and connect the load first.';return}
+  $('msg').textContent='';const r=solve();
+  obs.push([S.V,S.R1,S.R2,S.R3,S.RL,r.Vth.toFixed(2),r.Rth.toFixed(2),(r.Io*1000).toFixed(3),(r.It*1000).toFixed(3),r.Vo.toFixed(3),(r.Po*1000).toFixed(3)]);
+  table();update();
+}
+const head=['V','R1','R2','R3','RL','Vth','Rth','IL orig mA','IL Th mA','VL V','PL mW'];
+function table(){$('obs').innerHTML=obs.length?`<table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${obs.map(o=>`<tr>${o.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'No readings yet. Record one to start the table.'}
+function check(){
+  const r=solve(),ans=[r.Vth,r.Rth,r.It*1000];
+  $('fb').innerHTML=['Vth','Rth','IL'].map((n,i)=>{const v=$('a'+i).value,ok=v!==''&&Math.abs(v-ans[i])<=Math.max(.01,ans[i]*.01);return `<span class="${ok?'ok':'err'}">${n}: ${ok?'correct':'try again'}</span>`}).join(', ');
+}
+
+/* ---------- quiz (first option is correct; shuffled) ---------- */
+const Q=[['Vth is the terminal voltage when the load is','Open-circuited','Short-circuited','Doubled','Equal to Rth'],['To find Rth, an ideal voltage source is replaced by','A short circuit','An open circuit','A capacitor','The load'],['The Thevenin equivalent is','A voltage source in series with a resistor','A current source in series with a resistor','Two parallel voltage sources','A single resistor'],['Maximum power reaches the load when','RL = Rth','RL = 0','RL is infinite','RL = 2 Rth'],['The theorem applies to','Linear networks','Any diode network','Only AC networks','Only series circuits'],['With Vth = 10 V, Rth = 40 Ω and RL = 60 Ω, IL is','100 mA','250 mA','167 mA','10 mA']];
+let opts;
+function quiz(){opts=Q.map(q=>q.slice(1).sort(()=>Math.random()-.5));$('score').textContent='';$('quiz').innerHTML=Q.map((q,i)=>`<p><b>${i+1}. ${q[0]}</b><br>${opts[i].map(o=>`<label><input type="radio" name="q${i}" value="${o}"> ${o}</label><br>`).join('')}<span id="k${i}"></span></p>`).join('')}
+function grade(){let n=0;Q.forEach((q,i)=>{const c=document.querySelector(`[name=q${i}]:checked`),ok=c&&c.value===q[1];if(ok)n++;$('k'+i).className=ok?'ok':'err';$('k'+i).textContent=(ok?'Correct. ':'Incorrect. ')+'Answer: '+q[1]});$('score').textContent=`Score: ${n} / ${Q.length}`}
+
+/* ---------- PDF report ---------- */
+function pdf(){
+  const name=$('name').value.trim(),roll=$('roll').value.trim();
+  if(!name||!roll){$('pm').textContent='Enter your name and roll number.';return}
+  if(!window.jspdf){$('pm').textContent='PDF library did not load. Check your internet connection and reload.';return}
+  $('pm').textContent='';
+  const img=new Image();
+  img.onload=()=>{
+    const cv=document.createElement('canvas');cv.width=1280;cv.height=560;
+    const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1280,560);g.drawImage(img,0,0,1280,560);
+    const d=new jspdf.jsPDF();let y=15;
+    const p=(t,size=10)=>{d.setFontSize(size);d.splitTextToSize(t.replace(/Ω/g,'ohm').replace(/∥/g,'||').replace(/’/g,"'"),180).forEach(l=>{if(y>282){d.addPage();y=15}d.text(l,15,y);y+=size*.5})};
+    const h=t=>{y+=4;p(t,13)};
+    const x=solve();
+    p("Thevenin's Theorem - Experiment Report",17);p(`Name: ${name}    Roll number: ${roll}    Date: ${new Date().toLocaleDateString()}`);
+    h('Aim');p($('aim').textContent);h('Theory');p($('theory').textContent);p('Vth = V*R2/(R1+R2); Rth = R3+R1*R2/(R1+R2); IL = Vth/(Rth+RL)');
+    h('Circuit diagram');if(y>200){d.addPage();y=15}d.addImage(cv.toDataURL('image/png'),'PNG',15,y,180,79);y+=84;
+    h('Component values');p(`V = ${S.V} V, R1 = ${S.R1} Ω, R2 = ${S.R2} Ω, R3 = ${S.R3} Ω, RL = ${S.RL} Ω`);
+    h('Observation table');if(!obs.length)p('No readings recorded.');else obs.forEach((o,i)=>p(`${i+1}) `+o.map((v,j)=>head[j]+'='+v).join(', '),9));
+    h('Calculations');p(`Vth = ${f(x.Vth,'V')}, Rth = ${f(x.Rth,'Ω')}, IL = ${f(x.It*1000,'mA')}, VL = ${f(x.Vt,'V')}, PL = ${f(x.Pt*1000,'mW')}`);
+    h('Verification (original vs Thevenin)');rows(x).forEach(r=>p(`${r[0]}: ${r[1]} vs ${r[2]}, error ${r[3]}`));
+    h('Conclusion');p("The load current, voltage and power of the original network match those of the Thevenin equivalent in this simulation. Thevenin's theorem is verified.");
+    d.save('Thevenin_Report.pdf');
+  };
+  const keep=S.load;S.load=true;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(draw(1).replace(/<path class="flow"[^>]*>/,''));S.load=keep;
+}
+
+/* ---------- circuit builder ---------- */
+(()=>{
+const NAMES={V:'Voltage source',I:'Current source',R:'Resistor',VR:'Variable resistor',RL:'Load resistor',G:'Ground',SO:'Open switch',SC:'Closed switch',VM:'Voltmeter',AM:'Ammeter'};
+const DEF={V:12,I:.05,R:100,VR:500,RL:150},UNIT={V:'V',I:'A',R:'Ω',VR:'Ω',RL:'Ω'};
+let C=[],W=[],sel=null,pend=null,run=true,undo=[],redo=[],drag=null,next=1,res=null;
+const svg=$('ws'),snap=()=>JSON.stringify({C,W,next});
+const save=(s=snap())=>{undo.push(s);if(undo.length>60)undo.shift();redo=[]};
+const restore=s=>{({C,W,next}=JSON.parse(s));sel=pend=null;change()};
+const byId=id=>C.find(c=>c.id===id);
+const terms=c=>(c.type=='G'?[[0,-20]]:[[-40,0],[40,0]]).map(([x,y])=>{const a=c.rot*Math.PI/180;return [c.x+Math.round(x*Math.cos(a)-y*Math.sin(a)),c.y+Math.round(x*Math.sin(a
