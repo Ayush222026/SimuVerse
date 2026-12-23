@@ -219,4 +219,181 @@ const svg=$('ws'),snap=()=>JSON.stringify({C,W,next});
 const save=(s=snap())=>{undo.push(s);if(undo.length>60)undo.shift();redo=[]};
 const restore=s=>{({C,W,next}=JSON.parse(s));sel=pend=null;change()};
 const byId=id=>C.find(c=>c.id===id);
-const terms=c=>(c.type=='G'?[[0,-20]]:[[-40,0],[40,0]]).map(([x,y])=>{const a=c.rot*Math.PI/180;return [c.x+Math.round(x*Math.cos(a)-y*Math.sin(a)),c.y+Math.round(x*Math.sin(a
+const terms=c=>(c.type=='G'?[[0,-20]]:[[-40,0],[40,0]]).map(([x,y])=>{const a=c.rot*Math.PI/180;return [c.x+Math.round(x*Math.cos(a)-y*Math.sin(a)),c.y+Math.round(x*Math.sin(a)+y*Math.cos(a))]});
+function add(type,x,y){
+  const sw=type=='SO'||type=='SC';
+  const c={id:next++,type:sw?'S':type,x,y,rot:0,val:DEF[type]??0,closed:type=='SC'};
+  c.name=(sw?'S':type)+c.id;C.push(c);return c;
+}
+
+/* circuit graph: wires and closed switches merge terminals into nodes */
+function graph(){
+  const up={},find=k=>(up[k]??=k)===k?k:(up[k]=find(up[k])),join=(a,b)=>up[find(a)]=find(b);
+  W.forEach(w=>join(w[0],w[1]));
+  C.forEach(c=>{if(c.type=='S'&&c.closed)join(c.id+':0',c.id+':1');if(c.type=='G')join(c.id+':0','gnd')});
+  return C.filter(c=>c.type!='S'&&c.type!='G').map(c=>({...c,p:find(c.id+':0'),q:find(c.id+':1'),g:find('gnd')}));
+}
+/* modified nodal analysis; unknowns are node voltages and voltage-branch currents */
+function mna(els,inj){
+  const R=els.filter(e=>['R','VR','RL'].includes(e.type)),S=els.filter(e=>e.type=='V'||e.type=='AM'),I=els.filter(e=>e.type=='I');
+  const nodes=[...new Set(els.flatMap(e=>[e.p,e.q]))],cl={},top=n=>cl[n]===n?n:top(cl[n]);
+  nodes.forEach(n=>cl[n]=n);[...R,...S].forEach(e=>cl[top(e.p)]=top(e.q));
+  I.forEach(e=>{if(e.val&&top(e.p)!==top(e.q))throw Error(e.name+': open circuit, the current source has no return path.')});
+  const ref={},g=els[0]?.g;if(nodes.includes(g))ref[top(g)]=g;
+  S.filter(e=>e.type=='V').forEach(e=>ref[top(e.q)]??=e.q);
+  nodes.forEach(n=>ref[top(n)]??=n);
+  const free=nodes.filter(n=>ref[top(n)]!==n),ix=n=>free.indexOf(n),N=free.length,M=N+S.length;
+  const A=Array.from({length:M},()=>Array(M+1).fill(0));
+  const put=(r,c,v)=>{if(r>=0&&c>=0)A[r][c]+=v},rhs=(n,v)=>{if(ix(n)>=0)A[ix(n)][M]+=v};
+  R.forEach(e=>{const a=ix(e.p),b=ix(e.q),y=1/e.val;put(a,a,y);put(b,b,y);put(a,b,-y);put(b,a,-y)});
+  S.forEach((e,k)=>{const r=N+k;put(ix(e.p),r,1);put(r,ix(e.p),1);put(ix(e.q),r,-1);put(r,ix(e.q),-1);A[r][M]=e.type=='V'?e.val:0});
+  I.forEach(e=>{rhs(e.p,e.val);rhs(e.q,-e.val)});
+  if(inj){rhs(inj[0],1);rhs(inj[1],-1)}
+  for(let c=0;c<M;c++){
+    let m=c;for(let r=c+1;r<M;r++)if(Math.abs(A[r][c])>Math.abs(A[m][c]))m=r;
+    if(Math.abs(A[m][c])<1e-10)throw Error('Short circuit or conflict: voltage sources/ammeters form a zero-resistance loop.');
+    [A[c],A[m]]=[A[m],A[c]];
+    for(let r=0;r<M;r++)if(r!==c){const k=A[r][c]/A[c][c];if(k)for(let j=c;j<=M;j++)A[r][j]-=k*A[c][j]}
+  }
+  const x=A.map((r,i)=>r[M]/r[i]);
+  const v=n=>ix(n)<0?0:x[ix(n)];
+  return {v,top,nodes,cur:e=>e.type=='V'||e.type=='AM'?x[N+S.findIndex(s=>s.id==e.id)]:e.type=='I'?-e.val:e.type=='VM'?0:(v(e.p)-v(e.q))/e.val};
+}
+function solve(){
+  const els=graph();
+  if(!els.some(e=>(e.type=='V'||e.type=='I')))throw Error('Add a voltage or current source.');
+  els.forEach(e=>{if(e.type=='V'&&e.p===e.q&&e.val)throw Error('Short circuit across '+e.name+'.')});
+  const s=mna(els),out={};
+  els.forEach(e=>{const known=s.top(e.p)===s.top(e.q),v=known?s.v(e.p)-s.v(e.q):null,i=s.cur(e);out[e.id]={v,i,p:v===null?0:v*i}});
+  return out;
+}
+
+/* drawing */
+const open=(c,t)=>!W.some(w=>w.includes(c.id+':'+t));
+function symbol(c){
+  const lead=L('M-40 0H-20M20 0H40'),ring=t=>lead+`<circle r="20" fill="#fff" stroke="#0a2347" stroke-width="2.5"/>`+T(0,5,t);
+  if(c.type=='V')return ring('+ −');
+  if(c.type=='I')return ring('←');
+  if(c.type=='VM')return ring('V');
+  if(c.type=='AM')return ring('A');
+  if(c.type=='G')return L('M0 -20V0M-16 0H16M-10 7H10M-4 14H4');
+  if(c.type=='S')return L('M-40 0H-15M15 0H40M-15 0'+(c.closed?'H15':'L12 -18'));
+  return L('M-40 0H-25l5-10 10 20 10-20 10 20 10-20 5 10H40',c.type=='RL'?'#d9480f':'#0a2347')+(c.type=='VR'?L('M-18 18L18 -18M8 -17H18V-7','#00b8d9'):'');
+}
+function render(){
+  let s='';
+  W.forEach((w,i)=>{const [a,b]=w.map(k=>{const [id,t]=k.split(':');return terms(byId(+id))[t]});const d=`M${a}H${b[0]}V${b[1]}`;
+    s+=`<g data-w="${i}" style="cursor:pointer"><path d="${d}" fill="none" stroke="transparent" stroke-width="14"/>${L(d,sel?.w===i?'#00b8d9':'#0a2347')}</g>`});
+  C.forEach(c=>{
+    const r=run&&res?.[c.id];
+    s+=`<g data-c="${c.id}" style="cursor:move" transform="translate(${c.x} ${c.y}) rotate(${c.rot})"><rect x="-30" y="-24" width="60" height="48" rx="6" fill="transparent" stroke="${sel?.c===c.id?'#00b8d9':'none'}"/>${symbol(c)}`;
+    if(r&&Math.abs(r.i)>1e-9){const d=r.i>0?1:-1;s+=`<path class="flow" d="M${-40*d} -27H${40*d}" stroke="#00b8d9" stroke-width="3" fill="none"/><path d="M${8*d} -27l${-10*d} -6v12z" fill="#00b8d9"/>`}
+    s+='</g>';
+    const label=c.type=='G'?'':c.name+(UNIT[c.type]?` ${c.val} ${UNIT[c.type]}`:r&&c.type=='VM'?' '+(r.v===null?'open':f(r.v,'V')):r&&c.type=='AM'?' '+f(r.i*1000,'mA'):'');
+    s+=`<g pointer-events="none">${T(c.x,c.y+38,label)}</g>`;
+    terms(c).forEach(([x,y],t)=>s+=`<circle data-t="${c.id}:${t}" cx="${x}" cy="${y}" r="7" fill="${pend==c.id+':'+t?'#00b8d9':open(c,t)?'#c0262d':'#0a2347'}" style="cursor:crosshair"/>`);
+  });
+  svg.innerHTML=s;
+}
+function panel(){
+  const c=sel&&byId(sel.c);let h='<p>Tap a component to edit it. Tap two dots to join them with a wire. Red dots are unconnected.</p>';
+  if(sel?.w!==undefined)h='<h3>Wire selected</h3><button data-a="del">Delete wire</button>';
+  if(c){h=`<h3>${c.name}</h3>`;
+    if(UNIT[c.type])h+=`<label>Value (${UNIT[c.type]}) <input type="number" step="any" id="pv" value="${c.val}"></label>`;
+    if(c.type=='VR')h+=`<input type="range" id="pr" min="1" max="1000" value="${c.val}">`;
+    if(c.type=='S')h+=`<button data-a="sw">${c.closed?'Open':'Close'} switch</button>`;
+    h+='<button data-a="rot">Rotate</button><button data-a="del">Delete</button>'}
+  $('props').innerHTML=h;
+  const set=v=>{v=+v;const ok=c.type=='V'||c.type=='I'?isFinite(v):v>0;if(!ok){$('bout').innerHTML='<p class="err">Resistance must be greater than 0.</p>';return}save();c.val=v;analyse()};
+  if($('pv'))$('pv').onchange=e=>set(e.target.value);
+  if($('pr'))$('pr').onchange=e=>{set(e.target.value);panel()};
+}
+function analyse(){
+  res=null;$('thev').innerHTML='';let h='<p>Simulation stopped.</p>';
+  if(run)try{
+    res=solve();
+    const loose=C.some(c=>terms(c).some((_,t)=>open(c,t)));
+    h=(loose?'<p class="err">Some connection points are open (red).</p>':'')+'<table><tr><th>Part</th><th>Voltage (V)</th><th>Current (mA)</th><th>Power (mW)</th></tr>'+C.filter(c=>res[c.id]).map(c=>{const r=res[c.id];return `<tr><td>${c.name}</td><td>${r.v===null?'open':r.v.toFixed(3)}</td><td>${(r.i*1000).toFixed(3)}</td><td>${(r.p*1000).toFixed(3)}</td></tr>`}).join('')+'</table><p>Positive current flows from the first terminal to the second. Negative source power means it is supplying.</p>';
+  }catch(e){h=`<p class="err">${e.message}</p>`}
+  $('bout').innerHTML=h;render();
+}
+function change(){panel();analyse()}
+function thevenin(){
+  try{
+    run=true;analyse();
+    const loads=C.filter(c=>c.type=='RL'),s=byId(sel?.c),load=s&&['R','VR','RL'].includes(s.type)?s:loads.length==1?loads[0]:null;
+    if(!load)throw Error('Select the load resistor (or keep exactly one load resistor).');
+    const all=graph(),l=all.find(e=>e.id==load.id),rest=all.filter(e=>e.id!=load.id),{p,q}=l;
+    if(p===q)throw Error('The load is short-circuited.');
+    const joined=(m)=>m.nodes.includes(p)&&m.nodes.includes(q)&&m.top(p)===m.top(q);
+    const oc=mna(rest);if(!joined(oc))throw Error('No complete path between the load terminals.');
+    const Vth=oc.v(p)-oc.v(q);
+    const dead=rest.filter(e=>e.type!='I').map(e=>e.type=='V'?{...e,val:0}:e),off=mna(dead,[p,q]);
+    if(!joined(off))throw Error('Rth is infinite (current-source behaviour), so no Thevenin equivalent exists.');
+    const Rth=off.v(p)-off.v(q),It=Vth/(Rth+load.val),full=mna(all),Io=full.cur(l),n=x=>+x.toFixed(4);
+    $('thev').innerHTML=`<div class="card"><h3>Thevenin equivalent for ${load.name}</h3><p>Load removed: Vth = <b>${f(Vth,'V')}</b><br>Voltage sources shorted, current sources opened: Rth = <b>${f(Rth,'Ω')}</b></p><svg viewBox="0 0 520 200">${L('M60 40H180M260 40H420V70M420 130V170H60V122M60 78V40')}<circle cx="60" cy="100" r="22" fill="none" stroke="#0a2347" stroke-width="2.5"/>${T(60,95,'+')}${T(60,116,'−')}${T(135,105,'Vth '+n(Vth)+' V')}${L('M180 40l8-10 12 20 12-20 12 20 12-20 12 20 12-10')}${T(220,18,'Rth '+n(Rth)+' Ω')}${L('M420 70l-10 6 20 10-20 10 20 10-20 10 10 14')}${T(470,105,load.name+' '+load.val+' Ω')}</svg><table><tr><th></th><th>Original</th><th>Equivalent</th></tr><tr><td>IL (mA)</td><td>${(Io*1000).toFixed(4)}</td><td>${(It*1000).toFixed(4)}</td></tr><tr><td>VL (V)</td><td>${(Io*load.val).toFixed(4)}</td><td>${(It*load.val).toFixed(4)}</td></tr><tr><td>PL (mW)</td><td>${(Io*Io*load.val*1000).toFixed(4)}</td><td>${(It*It*load.val*1000).toFixed(4)}</td></tr></table></div>`;
+  }catch(e){$('thev').innerHTML=`<p class="err">${e.message}</p>`}
+}
+
+/* actions */
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const wipe=()=>{C=[];W=[];sel=pend=null};
+const act={
+  new:()=>{wipe();undo=[];redo=[];next=1;change()},
+  clear:()=>{save();wipe();change()},
+  save:()=>download('circuit.json',snap(),'application/json'),
+  load:()=>$('file').click(),
+  undo:()=>{if(undo.length){redo.push(snap());restore(undo.pop())}},
+  redo:()=>{if(redo.length){undo.push(snap());restore(redo.pop())}},
+  run:()=>{run=true;analyse()},
+  stop:()=>{run=false;analyse()},
+  th:thevenin,
+  svg:()=>download('circuit.svg',`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560"><rect width="900" height="560" fill="#fff"/>${svg.innerHTML.replace(/<path class="flow"[^>]*>/g,'')}</svg>`,'image/svg+xml'),
+  rot:()=>{save();const c=byId(sel.c);c.rot=(c.rot+90)%360;change()},
+  sw:()=>{save();const c=byId(sel.c);c.closed=!c.closed;change()},
+  del:()=>{if(!sel)return;save();if(sel.w!==undefined)W.splice(sel.w,1);else{C=C.filter(c=>c.id!=sel.c);W=W.filter(w=>!w.some(k=>+k.split(':')[0]==sel.c))}sel=pend=null;change()}
+};
+$('builder').addEventListener('click',e=>{const a=e.target.dataset.a;if(a)act[a]()});
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const d=JSON.parse(await file.text());
+  const ok=Array.isArray(d.C)&&Array.isArray(d.W)&&d.C.every(c=>Number.isInteger(c.id)&&(NAMES[c.type]||c.type=='S')&&[c.x,c.y,c.rot,c.val].every(Number.isFinite)&&c.name===c.type+c.id&&(!['R','VR','RL'].includes(c.type)||c.val>0));
+  if(!ok||!d.W.every(w=>w.length==2&&w.every(k=>d.C.some(c=>k===c.id+':0'||(c.type!='G'&&k===c.id+':1')))))throw 0;
+  save();restore(JSON.stringify(d))}catch{$('bout').innerHTML='<p class="err">This is not a valid circuit file.</p>'}e.target.value=''};
+
+/* pointer handling */
+const point=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [Math.round(p.x/10)*10,Math.round(p.y/10)*10]};
+$('box').innerHTML=Object.entries(NAMES).map(([k,n])=>`<button data-new="${k}" style="touch-action:none">${n}</button>`).join('');
+$('box').addEventListener('pointerdown',e=>{if(e.target.dataset.new)drag={type:e.target.dataset.new,btn:e.target}});
+svg.addEventListener('touchstart',e=>{if(e.target.closest('[data-c],[data-t]'))e.preventDefault()},{passive:false});
+svg.addEventListener('pointerdown',e=>{
+  const t=e.target.dataset.t,c=e.target.closest('[data-c]'),w=e.target.closest('[data-w]');
+  if(t){if(pend&&pend!==t){if(!W.some(x=>x.includes(t)&&x.includes(pend))){save();W.push([pend,t])}pend=null}else pend=pend?null:t}
+  else if(c){const o=byId(+c.dataset.c),[x,y]=point(e);sel={c:o.id};drag={o,dx:x-o.x,dy:y-o.y,before:snap(),moved:false}}
+  else{sel=w?{w:+w.dataset.w}:null;pend=null}
+  panel();render();
+});
+window.addEventListener('pointermove',e=>{if(!drag?.o)return;const [x,y]=point(e),nx=Math.max(40,Math.min(860,x-drag.dx)),ny=Math.max(40,Math.min(520,y-drag.dy));if(nx!==drag.o.x||ny!==drag.o.y){drag.o.x=nx;drag.o.y=ny;drag.moved=true;render()}});
+window.addEventListener('pointerup',e=>{
+  if(drag?.type){const hit=document.elementFromPoint(e.clientX,e.clientY),over=svg.contains(hit),tap=hit===drag.btn;
+    if(over||tap){save();const n=C.length,[x,y]=over?point(e):[100+n%6*130,80+Math.floor(n/6)%4*120];sel={c:add(drag.type,x,y).id};change()}}
+  else if(drag?.moved)save(drag.before);
+  drag=null;
+});
+window.addEventListener('pointercancel',()=>drag=null);
+
+/* starting example */
+const V=add('V',100,250),a=add('R',240,100),b=add('R',380,250),c=add('R',540,100),d=add('RL',700,250),g=add('G',380,480);
+V.rot=b.rot=d.rot=90;b.val=220;c.val=47;
+const k=(o,t)=>o.id+':'+t;
+W=[[k(V,0),k(a,0)],[k(a,1),k(b,0)],[k(a,1),k(c,0)],[k(c,1),k(d,0)],[k(V,1),k(g,0)],[k(b,1),k(g,0)],[k(d,1),k(g,0)]];
+change();
+})();
+
+/* ---------- start ---------- */
+const secs=[...document.querySelectorAll('section')];
+function go(i){secs.forEach((s,j)=>s.classList.toggle('on',i==j));[...$('nav').children].forEach((b,j)=>b.classList.toggle('on',i==j));if(i==3)charts.forEach(c=>c.resize())}
+$('nav').innerHTML=secs.map((s,i)=>`<button onclick="go(${i})">${s.dataset.t}</button>`).join('');
+$('stages').innerHTML=['1. Original','2. Find Vth','3. Find Rth','4. Equivalent'].map((t,i)=>`<button onclick="clearInterval(timer);stage(${i+1})">${t}</button>`).join('');
+inputs();table();quiz();go(0);update();
+</script>
+</body>
+</html>
